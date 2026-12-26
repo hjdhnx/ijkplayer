@@ -38,7 +38,7 @@ jobs:
         env:
           ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           JOBS: "4"
-        run: android/contrib/compile-ffmpeg6.sh arm64
+        run: bash android/contrib/compile-ffmpeg6.sh arm64
 
       - name: Verify artifacts
         run: |
