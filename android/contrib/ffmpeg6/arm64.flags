@@ -38,6 +38,7 @@
 --enable-decoder=vp6f
 --enable-decoder=flac
 --enable-decoder=hevc
+--enable-decoder=bytevc2
 --enable-decoder=vp8
 --enable-decoder=vp9
 --enable-decoder=h263

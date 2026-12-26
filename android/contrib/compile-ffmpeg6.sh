@@ -19,6 +19,18 @@ command -v "$CC" >/dev/null
 ff_src="$root/extra/ffmpeg6"
 ssl_src="$root/extra/openssl-3.5.10"
 "$root/init-android-ffmpeg6.sh"
+# --- DsPlayer bytevc2 (bv2C) soft decode, arm64 only (doc/bytevc2-build-android.md) ---
+bvc2_dir=""
+if [[ "$lane" == arm64 ]]; then
+  python3 "$root/tools/bytevc2/apply.py" "$ff_src"
+  grep -Fq 'AV_CODEC_ID_BYTEVC2 = 0x21004' "$ff_src/libavcodec/codec_id.h"
+  grep -Fq "MKTAG('b', 'v', '2', 'C')" "$ff_src/libavformat/isom_tags.c"
+  bvc2_dir="$root/android/contrib/build/bytevc2"
+  mkdir -p "$bvc2_dir"
+  curl -fsSL -o "$bvc2_dir/libbyteVC2dec.so" \
+    https://raw.githubusercontent.com/hjdhnx/fsplayer/main/tools/bytevc2/libbyteVC2dec.so
+  echo "3e8abd2b99ec5297fe0105b757090451  $bvc2_dir/libbyteVC2dec.so" | md5sum -c -
+fi
 build="$root/android/contrib/build/ffmpeg6-$lane"
 work=$(mktemp -d "${TMPDIR:-/tmp}/ijk-ffmpeg6.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -46,6 +58,9 @@ pages=(-Wl,-z,max-page-size="$page" -Wl,-z,common-page-size="$page")
 for feature in H264_MP4TOANNEXB_BSF HEVC_MP4TOANNEXB_BSF IJKLIVEHOOK_DEMUXER IJKLAS_DEMUXER HTTPS_PROTOCOL MJPEG_PARSER MPJPEG_DEMUXER RTSP_DEMUXER; do
   grep -Fxq "#define CONFIG_$feature 1" config_components.h
 done
+if [[ "$lane" == arm64 ]]; then
+  grep -Fxq "#define CONFIG_BYTEVC2_DECODER 1" config_components.h
+fi
 make -j"$jobs"
 make install
 libs=(libavcodec/libavcodec.a libavfilter/libavfilter.a libavformat/libavformat.a
@@ -74,7 +89,8 @@ if [[ "$lane" != x86_64 ]]; then
 fi
 "$CC" -shared -Wl,--no-undefined,-soname,libijkffmpeg.so "${pages[@]}" "${link[@]}" \
   -o "$out/libijkffmpeg.so" -Wl,--whole-archive "${libs[@]}" -Wl,--no-whole-archive \
-  -L"$ssl/lib" -L"$ssl/lib64" -lssl -lcrypto "${system[@]}"
+  -L"$ssl/lib" -L"$ssl/lib64" -lssl -lcrypto \
+  ${bvc2_dir:+-L"$bvc2_dir" -lbyteVC2dec} "${system[@]}"
 llvm-strip --strip-unneeded "$out/libijkffmpeg.so"
 cp config.h config_components.h "$out/include/"
 mkdir -p "$out/include/libffmpeg"
