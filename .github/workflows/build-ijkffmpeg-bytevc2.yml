@@ -49,7 +49,8 @@ jobs:
           readelf -d "$out/libijkffmpeg.so" | grep -F 'libbyteVC2dec.so'
           strings "$out/libijkffmpeg.so" | grep -Fx 'bytevc2'
           # 16 KiB page-size alignment (LOAD segment p_align)
-          readelf -lW "$out/libijkffmpeg.so" | awk '$1=="LOAD" && $NF+0 < 16384 {bad=1} END {exit bad}'
+          readelf -lW "$out/libijkffmpeg.so" | grep LOAD
+          readelf -lW "$out/libijkffmpeg.so" | awk '$1=="LOAD" {a=strtonum($NF); if (a<16384) bad=1} END {exit bad}'
 
       - name: Pack artifacts
         run: |
