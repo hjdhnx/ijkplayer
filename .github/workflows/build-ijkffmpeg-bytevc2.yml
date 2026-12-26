@@ -1,0 +1,88 @@
+name: build-ijkffmpeg-bytevc2
+
+# DsPlayer: arm64 libijkffmpeg.so with ByteVC2 (bv2C) soft decode,
+# FFmpeg n6.1.7 lane aligned with CarGuo ex_so 15.0.0.
+# See doc/bytevc2-build-android.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release with the artifacts"
+        type: boolean
+        default: true
+  push:
+    branches:
+      - dsplayer/bytevc2-ffmpeg6
+    paths:
+      - "tools/bytevc2/**"
+      - "android/contrib/compile-ffmpeg6.sh"
+      - "android/contrib/ffmpeg6/arm64.flags"
+      - ".github/workflows/build-ijkffmpeg-bytevc2.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NDK r28c (28.2.13676358)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+
+      - name: Build FFmpeg 6.1.7 + bytevc2 (arm64)
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          JOBS: "4"
+        run: android/contrib/compile-ffmpeg6.sh arm64
+
+      - name: Verify artifacts
+        run: |
+          out=android/contrib/build/ffmpeg6-arm64/output
+          ls -l "$out"
+          cat "$out/build-manifest.txt"
+          readelf -d "$out/libijkffmpeg.so" | grep -E 'SONAME|NEEDED'
+          readelf -d "$out/libijkffmpeg.so" | grep -F 'libbyteVC2dec.so'
+          strings "$out/libijkffmpeg.so" | grep -Fx 'bytevc2'
+          # 16 KiB page-size alignment (LOAD segment p_align)
+          readelf -lW "$out/libijkffmpeg.so" | awk '$1=="LOAD" && $NF+0 < 16384 {bad=1} END {exit bad}'
+
+      - name: Pack artifacts
+        run: |
+          out=android/contrib/build/ffmpeg6-arm64/output
+          mkdir -p dist
+          cp "$out"/libijkffmpeg.so "$out"/libijkplayer.so "$out"/libijksdl.so \
+             "$out"/build-manifest.txt dist/
+          cp android/contrib/build/bytevc2/libbyteVC2dec.so dist/
+          tar czf ijkffmpeg-bytevc2-arm64.tar.gz -C dist .
+          sha256sum ijkffmpeg-bytevc2-arm64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ijkffmpeg-bytevc2-arm64
+          path: ijkffmpeg-bytevc2-arm64.tar.gz
+          if-no-files-found: error
+
+      - name: Compute release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        run: echo "TAG=ijkffmpeg-bytevc2-ffmpeg6.1.7-$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+
+      - name: Publish Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ijkffmpeg bytevc2 (FFmpeg 6.1.7, arm64)
+          body: |
+            arm64 `libijkffmpeg.so` with ByteVC2 (bv2C) soft decode,
+            built on the CarGuo FFmpeg n6.1.7 / OpenSSL 3.5.10 lane
+            (aligned with ex_so 15.0.0). Includes `libijkplayer.so`,
+            `libijksdl.so` from the same build and `libbyteVC2dec.so`
+            (md5 3e8abd2b99ec5297fe0105b757090451).
+            Promote the three IJK libraries together; do not mix builds.
+            Source commit: ${{ github.sha }}
+          files: ijkffmpeg-bytevc2-arm64.tar.gz
