@@ -36,7 +36,7 @@ jobs:
 
       - name: Build FFmpeg 6.1.7 + bytevc2 (arm64)
         env:
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          ANDROID_NDK: /usr/local/lib/android/sdk/ndk/28.2.13676358
           JOBS: "4"
         run: bash android/contrib/compile-ffmpeg6.sh arm64
 
